@@ -1,5 +1,5 @@
 Waktu citra : 23 Dec 2026 17:20 WIB
-Waktu run   : 23 Dec 2026 17:39:18 WIB
+Waktu run   : 23 Dec 2026 17:41:02 WIB
 
 STATUS: NORMAL  —  dingin terintegrasi 6 jam terakhir = 53 K·jam  (Waspada ≥ 55 | Siaga ≥ 78)
   satu jam lalu 45 K·jam → naik
