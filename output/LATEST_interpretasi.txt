@@ -1,13 +1,13 @@
-Waktu citra : 28 Dec 2026 08:20 WIB
-Waktu run   : 28 Dec 2026 08:39:29 WIB
+Waktu citra : 28 Dec 2026 09:20 WIB
+Waktu run   : 28 Dec 2026 09:39:28 WIB
 
 STATUS: NORMAL  —  dingin terintegrasi 6 jam terakhir = 0 K·jam  (Waspada ≥ 55 | Siaga ≥ 78)
   satu jam lalu 0 K·jam → stabil
   ambang: SEL 9d (2026-11-14 08:00 WIB); kinerja pada data validasi POD 0.688, FAR 0.312, TSS 0.521
 
-Awan saat ini (hulu Batu): Tb min 252.0 K (-21 °C) → tidak ada awan konvektif; tren 30 menit -7.9 K
-  luas tertutup awan <235 / <221 / <210 K = 0 / 0 / 0 %
-  Batu 264 K | Bumiaji 257 K | Sumber Brantas 261 K | Singosari 245 K | Kota Malang 259 K
+Awan saat ini (hulu Batu): Tb min 235.0 K (-38 °C) → awan konvektif; tren 30 menit -10.6 K
+  luas tertutup awan <235 / <221 / <210 K = 1 / 0 / 0 %
+  Batu 253 K | Bumiaji 248 K | Sumber Brantas 238 K | Singosari 246 K | Kota Malang 246 K
   Hujan GSMaP (s/d 27 Dec 11:00 WIB): 3 jam 0.0 | 24 jam 1.5 | 3 hari 12.1 mm
 
 Arti status: NORMAL = awan dingin belum bertahan lama (hari hujan biasa umumnya di sini);
