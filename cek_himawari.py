@@ -1,12 +1,15 @@
 """
-PANTAU AWAN HIMAWARI-9 HULU BATU — v2.1 untuk GitHub Actions (repositori pantau-awan-batu)
+PANTAU AWAN HIMAWARI-9 HULU BATU — v2.2 untuk GitHub Actions (repositori pantau-awan-batu)
 =========================================================================================
 Dijalankan tiap jam (dipicu Apps Script pemicuGitHub + cron cadangan); hasil ke output/ (workflow: git add output/).
 v2.1: + animasi awan LATEST_animasi_awan.gif; narasi membaca kinerja ambang hasil rekalibrasi otomatis.
+v2.2: + pemicu cepat WASPADA: Tb min hulu Batu ≤ 200 K (awan sangat dingin) walau DI belum mencapai ambang.
+      Uji SEL 9e (46 kejadian 2020–2026): POD 0,81 (sebelumnya 0,75), FAR sama 0,59, peringatan median 1,5 jam
+      sebelum puncak hujan (sebelumnya 0,25 jam). SIAGA tetap DI ≥ ambang_siaga. Kolom log baru: pemicu.
 
 Indikator utama: DINGIN TERINTEGRASI bergulir di hulu Batu (hasil SEL 9b–9d)
     DI = Σ max(0, 221 − Tb_min) · Δt   selama W jam terakhir (citra tiap 30 menit)      [K·jam]
-Status: NORMAL < WASPADA (≥ ambang_waspada) < SIAGA (≥ ambang_siaga; setara pola awan saat banjir historis)
+Status: NORMAL < WASPADA (DI ≥ ambang_waspada ATAU Tb min ≤ ambang_tb_cepat_K) < SIAGA (DI ≥ ambang_siaga)
 Ambang dibaca dari ambang_realtime.json (hasil SEL 9d); bila tidak ada → bawaan 12 jam / 64 / 91 K·jam.
 
 Keluaran setiap run (DITIMPA, untuk tampilan dashboard / Google Sites):
@@ -38,6 +41,7 @@ AMB = dict(jendela_jam=12, ambang_siaga_Kjam=91.0, ambang_waspada_Kjam=64.0, sum
 if os.path.exists('ambang_realtime.json'):
     AMB.update(json.load(open('ambang_realtime.json'))); AMB['sumber'] = f"SEL 9d ({AMB.get('dibuat', '?')})"
 W = int(AMB['jendela_jam']); SIAGA = float(AMB['ambang_siaga_Kjam']); WASPADA = float(AMB['ambang_waspada_Kjam'])
+TB_CEPAT = float(AMB.get('ambang_tb_cepat_K', 200.0))     # v2.2: pemicu cepat WASPADA (awan sangat dingin)
 REGION   = (112.20, -8.30, 113.00, -7.55)
 BATU_BOX = (112.45, -7.96, 112.62, -7.72)
 TITIK    = {'Batu': (112.525, -7.87), 'Bumiaji': (112.55, -7.81), 'Sumber Brantas': (112.53, -7.76),
@@ -102,7 +106,10 @@ T30 = TS[TS.index.minute.isin([0, 30])].copy()
 T30['DI'] = (np.clip(221 - T30['Tb_min'], 0, None) * 0.5).rolling(f'{W}h').sum()
 DI = float(T30['DI'].iloc[-1]) if len(T30) else 0.0
 DI_1j = float(T30['DI'].asof(T30.index[-1] - pd.Timedelta(hours=1))) if len(T30) > 2 else np.nan
-status = 'SIAGA' if DI >= SIAGA else 'WASPADA' if DI >= WASPADA else 'NORMAL'
+if DI >= SIAGA:                status, pemicu = 'SIAGA', f'DI {DI:.0f} ≥ {SIAGA:.0f} K·jam'
+elif DI >= WASPADA:            status, pemicu = 'WASPADA', f'DI {DI:.0f} ≥ {WASPADA:.0f} K·jam'
+elif now.Tb_min <= TB_CEPAT:   status, pemicu = 'WASPADA', f'awan sangat dingin: Tb {now.Tb_min:.0f} K ≤ {TB_CEPAT:.0f} K'
+else:                          status, pemicu = 'NORMAL', ''
 lengkap = len(T30) >= 0.8 * W * 2
 
 # ---------------- 3. GSMaP (opsional) ----------------
@@ -133,7 +140,8 @@ tren = now.Tb_min - TS['Tb_min'].asof(DATA_WIB - pd.Timedelta(minutes=30))
 say(f'Waktu citra : {DATA_WIB:%d %b %Y %H:%M} WIB')
 say(f'Waktu run   : {RUN_WIB:%d %b %Y %H:%M:%S} WIB')
 say('')
-say(f'STATUS: {status}  —  dingin terintegrasi {W} jam terakhir = {DI:.0f} K·jam  (Waspada ≥ {WASPADA:.0f} | Siaga ≥ {SIAGA:.0f})')
+say(f'STATUS: {status}  —  dingin terintegrasi {W} jam terakhir = {DI:.0f} K·jam  (Waspada ≥ {WASPADA:.0f} atau Tb ≤ {TB_CEPAT:.0f} K | Siaga ≥ {SIAGA:.0f})')
+if pemicu: say(f'  pemicu: {pemicu}')
 if np.isfinite(DI_1j):
     say(f'  satu jam lalu {DI_1j:.0f} K·jam → {"naik" if DI > DI_1j + 1 else "turun" if DI < DI_1j - 1 else "stabil"}')
 if not lengkap: say(f'  ⚠ hanya {len(T30)} dari {W*2} citra 30-menitan tersedia; DI bisa lebih rendah dari sebenarnya')
@@ -148,7 +156,8 @@ if ante:
         f"3 hari {ante['P72j']:.1f} mm")
 say('')
 say('Arti status: NORMAL = awan dingin belum bertahan lama (hari hujan biasa umumnya di sini);')
-say('  WASPADA = pantau ulang; SIAGA = setara pola awan saat 16 kejadian banjir historis 2020–2026.')
+say('  WASPADA = pantau ulang (DI naik, ATAU awan sangat dingin ≤ 200 K baru terbentuk — sinyal paling awal);')
+say('  SIAGA = setara pola awan saat 16 kejadian banjir historis 2020–2026.')
 say('  Status dicapai rata-rata sekitar saat puncak hujan → berguna sebagai konfirmasi cepat di hulu dan')
 say('  tenggang beberapa jam untuk wilayah hilir (Kota Malang).')
 say('Bukan peringatan dini resmi. Untuk keselamatan ikuti BMKG Jawa Timur & BPBD Kota Batu.')
@@ -208,7 +217,7 @@ TS.join(T30[['DI']]).assign(waktu_run_WIB=RUN_WIB).to_csv(f'{OUT}/LATEST_deret_a
 cmp_ = pd.DataFrame({'Tb_min_K': HIST_TB}); cmp_.loc['>>> SAAT INI', 'Tb_min_K'] = now.Tb_min
 cmp_.sort_values('Tb_min_K').to_csv(f'{OUT}/LATEST_banding_historis.csv')
 logf = f'{OUT}/log_cek_himawari_batu.csv'
-row = pd.DataFrame([dict(waktu_citra_WIB=DATA_WIB, waktu_run_WIB=RUN_WIB, status=status, DI=round(DI, 1), jendela_jam=W,
+row = pd.DataFrame([dict(waktu_citra_WIB=DATA_WIB, waktu_run_WIB=RUN_WIB, status=status, pemicu=pemicu, DI=round(DI, 1), jendela_jam=W,
                          ambang_siaga=SIAGA, Tb_min=now.Tb_min, f235=now.f235, f221=now.f221, f210=now.f210,
                          n_citra=len(T30), **({k: ante[k] for k in ['P3j', 'P24j', 'P72j']} if ante else {}),
                          **{f'Tb_{n}': now[f'Tb_{n}'] for n in TITIK}, ada_banjir='')])
@@ -263,7 +272,8 @@ page = f"""<!DOCTYPE html>
 <div class="kpi">
  <span class="badge">{status}</span>
  <div>Dingin terintegrasi {W} jam<br><b>{DI:.0f} K·jam</b></div>
- <div>Ambang<br>Waspada ≥ {WASPADA:.0f} · Siaga ≥ {SIAGA:.0f}</div>
+ <div>Ambang<br>Waspada ≥ {WASPADA:.0f} atau Tb ≤ {TB_CEPAT:.0f} K · Siaga ≥ {SIAGA:.0f}</div>
+ {('<div>Pemicu<br><b>' + html.escape(pemicu) + '</b></div>') if pemicu else ''}
  <div>Tb min hulu Batu<br><b>{now.Tb_min:.0f} K</b> ({now.Tb_min-273.15:.0f} °C)</div>
  <div>Citra<br><b>{DATA_WIB:%d %b %Y %H:%M} WIB</b></div>
 </div>
