@@ -1,11 +1,12 @@
 """
-PANTAU AWAN HIMAWARI-9 HULU BATU — v2.2 untuk GitHub Actions (repositori pantau-awan-batu)
+PANTAU AWAN HIMAWARI-9 HULU BATU — v2.3 untuk GitHub Actions (repositori pantau-awan-batu)
 =========================================================================================
 Dijalankan tiap jam (dipicu Apps Script pemicuGitHub + cron cadangan); hasil ke output/ (workflow: git add output/).
 v2.1: + animasi awan LATEST_animasi_awan.gif; narasi membaca kinerja ambang hasil rekalibrasi otomatis.
 v2.2: + pemicu cepat WASPADA: Tb min hulu Batu ≤ 200 K (awan sangat dingin) walau DI belum mencapai ambang.
       Uji SEL 9e (46 kejadian 2020–2026): POD 0,81 (sebelumnya 0,75), FAR sama 0,59, peringatan median 1,5 jam
       sebelum puncak hujan (sebelumnya 0,25 jam). SIAGA tetap DI ≥ ambang_siaga. Kolom log baru: pemicu.
+v2.3: baris 'STATUS:' di narasi dikembalikan ke format v2.1 (dibaca dasbor Google Sites); aturan Tb di baris tersendiri.
 
 Indikator utama: DINGIN TERINTEGRASI bergulir di hulu Batu (hasil SEL 9b–9d)
     DI = Σ max(0, 221 − Tb_min) · Δt   selama W jam terakhir (citra tiap 30 menit)      [K·jam]
@@ -140,7 +141,8 @@ tren = now.Tb_min - TS['Tb_min'].asof(DATA_WIB - pd.Timedelta(minutes=30))
 say(f'Waktu citra : {DATA_WIB:%d %b %Y %H:%M} WIB')
 say(f'Waktu run   : {RUN_WIB:%d %b %Y %H:%M:%S} WIB')
 say('')
-say(f'STATUS: {status}  —  dingin terintegrasi {W} jam terakhir = {DI:.0f} K·jam  (Waspada ≥ {WASPADA:.0f} atau Tb ≤ {TB_CEPAT:.0f} K | Siaga ≥ {SIAGA:.0f})')
+say(f'STATUS: {status}  —  dingin terintegrasi {W} jam terakhir = {DI:.0f} K·jam  (Waspada ≥ {WASPADA:.0f} | Siaga ≥ {SIAGA:.0f})')
+say(f'  aturan WASPADA tambahan: Tb min ≤ {TB_CEPAT:.0f} K (awan sangat dingin)')
 if pemicu: say(f'  pemicu: {pemicu}')
 if np.isfinite(DI_1j):
     say(f'  satu jam lalu {DI_1j:.0f} K·jam → {"naik" if DI > DI_1j + 1 else "turun" if DI < DI_1j - 1 else "stabil"}')
