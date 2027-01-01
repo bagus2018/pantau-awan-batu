@@ -1,5 +1,5 @@
 Waktu citra : 02 Jan 2027 00:20 WIB
-Waktu run   : 02 Jan 2027 00:39:24 WIB
+Waktu run   : 02 Jan 2027 00:40:35 WIB
 
 STATUS: NORMAL  —  dingin terintegrasi 6 jam terakhir = 14 K·jam  (Waspada ≥ 55 | Siaga ≥ 78)
   aturan WASPADA tambahan: Tb min ≤ 200 K (awan sangat dingin)
