@@ -1,5 +1,5 @@
 """
-PANTAU AWAN HIMAWARI-9 HULU BATU — v2.3 untuk GitHub Actions (repositori pantau-awan-batu)
+PANTAU AWAN HIMAWARI-9 HULU BATU — v2.4 untuk GitHub Actions (repositori pantau-awan-batu)
 =========================================================================================
 Dijalankan tiap jam (dipicu Apps Script pemicuGitHub + cron cadangan); hasil ke output/ (workflow: git add output/).
 v2.1: + animasi awan LATEST_animasi_awan.gif; narasi membaca kinerja ambang hasil rekalibrasi otomatis.
@@ -7,6 +7,11 @@ v2.2: + pemicu cepat WASPADA: Tb min hulu Batu ≤ 200 K (awan sangat dingin) wa
       Uji SEL 9e (46 kejadian 2020–2026): POD 0,81 (sebelumnya 0,75), FAR sama 0,59, peringatan median 1,5 jam
       sebelum puncak hujan (sebelumnya 0,25 jam). SIAGA tetap DI ≥ ambang_siaga. Kolom log baru: pemicu.
 v2.3: baris 'STATUS:' di narasi dikembalikan ke format v2.1 (dibaca dasbor Google Sites); aturan Tb di baris tersendiri.
+v2.4: + ARSIP HUJAN GSMaP PER JAM yang kontinu: output/hujan_gsmap_jam.csv (waktu_WIB, P_rata_mm, P_maks_mm).
+      GSMaP operasional di Earth Engine datang terlambat ±1–1,5 hari, sehingga kolom P3j/P24j di log
+      (dihitung saat run) tertinggal dan tidak sejajar dengan waktu citra. Arsip per jam ini diisi ulang tiap
+      run untuk 5 hari terakhir data GSMaP (jam yang baru tersedia ikut masuk), dan sekali di awal diisi mundur
+      sejak 14 Nov 2026. Rata-rata = rerata kotak hulu Batu; maks = piksel GSMaP (0,1°) terbasah di kotak itu.
 
 Indikator utama: DINGIN TERINTEGRASI bergulir di hulu Batu (hasil SEL 9b–9d)
     DI = Σ max(0, 221 − Tb_min) · Δt   selama W jam terakhir (citra tiap 30 menit)      [K·jam]
@@ -21,6 +26,7 @@ Keluaran setiap run (DITIMPA, untuk tampilan dashboard / Google Sites):
     output/LATEST_banding_historis.csv
     output/LATEST_animasi_awan.gif    animasi pergerakan awan W jam terakhir
     output/log_cek_himawari_batu.csv  log kumulatif (satu baris per run, kolom ada_banjir diisi manual)
+    output/hujan_gsmap_jam.csv        v2.4: hujan GSMaP per jam kotak hulu Batu (kumulatif, tidak ditimpa)
 Arsip BERLABEL WAKTU (tidak pernah ditimpa) — hanya bila status ≥ SIMPAN_MULAI (bawaan SIAGA):
     output/arsip/YYYY/MM/DD/<waktu akses>_{peta.png, interpretasi.txt, deret_awan.csv}
     output/arsip/grid/YYYY/MM/DD/tb_YYYYMMDD_HHMM.npz   grid Tb mentah tiap citra
@@ -131,6 +137,33 @@ if key:
         v_ = ee.Dictionary({'h3': tot(3), 'h24': tot(24), 'h72': tot(72), 't': t_end.millis()}).getInfo()
         ante = dict(P3j=v_['h3'] or 0.0, P24j=v_['h24'] or 0.0, P72j=v_['h72'] or 0.0,
                     s_d=pd.to_datetime(v_['t'], unit='ms') + WIB)
+        # ---- v2.4: arsip hujan GSMaP per jam (kontinu) ----
+        HUJAN_F = f'{OUT}/hujan_gsmap_jam.csv'
+        MULAI_ARSIP = pd.Timestamp('2026-11-14 00:00')                 # WIB; awal log pemantauan
+        arsip = pd.read_csv(HUJAN_F, parse_dates=['waktu_WIB']) if os.path.exists(HUJAN_F) else pd.DataFrame(columns=['waktu_WIB', 'P_rata_mm', 'P_maks_mm'])
+        akhir_wib = pd.to_datetime(v_['t'], unit='ms') + WIB            # batas data GSMaP terbaru (WIB)
+        if len(arsip) and arsip['waktu_WIB'].min() <= MULAI_ARSIP + pd.Timedelta(hours=1):
+            dari_wib = akhir_wib - pd.Timedelta(days=5)                  # isi ulang 5 hari terakhir
+        else:
+            dari_wib = MULAI_ARSIP                                       # pertama kali: isi mundur
+        red = ee.Reducer.mean().combine(ee.Reducer.max(), sharedInputs=True)
+        def _jam(img):
+            d = img.reduceRegion(red, roi, 5000)
+            return ee.Feature(None, {'t': img.get('system:time_start'), 'r': d.get('hourlyPrecipRate_mean'), 'm': d.get('hourlyPrecipRate_max')})
+        baru = []
+        a = dari_wib
+        while a < akhir_wib:                                             # potongan 10 hari (±240 citra per permintaan)
+            b = min(a + pd.Timedelta(days=10), akhir_wib)
+            fc = ee.FeatureCollection(gs.filterDate((a - WIB).strftime('%Y-%m-%dT%H:%M:%S'), (b - WIB).strftime('%Y-%m-%dT%H:%M:%S')).map(_jam))
+            got = fc.reduceColumns(ee.Reducer.toList(3), ['t', 'r', 'm']).get('list').getInfo()
+            baru += [dict(waktu_WIB=pd.to_datetime(t, unit='ms') + WIB, P_rata_mm=round(r or 0.0, 3), P_maks_mm=round(m or 0.0, 3)) for t, r, m in got]
+            a = b
+        if baru:
+            arsip = (pd.concat([arsip, pd.DataFrame(baru)], ignore_index=True)
+                       .assign(waktu_WIB=lambda d: pd.to_datetime(d['waktu_WIB']))
+                       .drop_duplicates('waktu_WIB', keep='last').sort_values('waktu_WIB'))
+            arsip.to_csv(HUJAN_F, index=False, date_format='%Y-%m-%d %H:%M')
+            print(f'Arsip hujan GSMaP: +{len(baru)} jam diperbarui ({dari_wib:%d %b %H:%M} – {akhir_wib:%d %b %H:%M} WIB), total {len(arsip)} jam')
     except Exception as e:
         print('GSMaP dilewati:', str(e)[:150])
 
@@ -156,6 +189,8 @@ say('  ' + ' | '.join(f"{n} {now[f'Tb_{n}']:.0f} K" for n in TITIK))
 if ante:
     say(f"  Hujan GSMaP (s/d {ante['s_d']:%d %b %H:%M} WIB): 3 jam {ante['P3j']:.1f} | 24 jam {ante['P24j']:.1f} | "
         f"3 hari {ante['P72j']:.1f} mm")
+    _lag = (DATA_WIB - ante['s_d']).total_seconds() / 3600
+    if _lag > 3: say(f"  (data GSMaP tertinggal ±{_lag:.0f} jam dari citra awan; hujan jam-jam terakhir belum tersedia)")
 say('')
 say('Arti status: NORMAL = awan dingin belum bertahan lama (hari hujan biasa umumnya di sini);')
 say('  WASPADA = pantau ulang (DI naik, ATAU awan sangat dingin ≤ 200 K baru terbentuk — sinyal paling awal);')
