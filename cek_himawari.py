@@ -1,5 +1,5 @@
 """
-PANTAU AWAN HIMAWARI-9 HULU BATU — v2.4 untuk GitHub Actions (repositori pantau-awan-batu)
+PANTAU AWAN HIMAWARI-9 HULU BATU — v2.5 untuk GitHub Actions (repositori pantau-awan-batu)
 =========================================================================================
 Dijalankan tiap jam (dipicu Apps Script pemicuGitHub + cron cadangan); hasil ke output/ (workflow: git add output/).
 v2.1: + animasi awan LATEST_animasi_awan.gif; narasi membaca kinerja ambang hasil rekalibrasi otomatis.
@@ -12,6 +12,9 @@ v2.4: + ARSIP HUJAN GSMaP PER JAM yang kontinu: output/hujan_gsmap_jam.csv (wakt
       (dihitung saat run) tertinggal dan tidak sejajar dengan waktu citra. Arsip per jam ini diisi ulang tiap
       run untuk 5 hari terakhir data GSMaP (jam yang baru tersedia ikut masuk), dan sekali di awal diisi mundur
       sejak 14 Nov 2026. Rata-rata = rerata kotak hulu Batu; maks = piksel GSMaP (0,1°) terbasah di kotak itu.
+v2.5: + PENAHANAN STATUS: WASPADA/SIAGA tidak langsung turun saat nilai hanya sedikit melewati ambang balik
+      (mis. Tb 199,0 → 200,0 K). Status tertinggi dalam TAHAN jam terakhir (bawaan 3 jam; kunci 'tahan_status_jam'
+      di ambang_realtime.json) tetap berlaku sampai selama itu tidak ada pemicu lagi. Kolom pemicu: 'ditahan: …'.
 
 Indikator utama: DINGIN TERINTEGRASI bergulir di hulu Batu (hasil SEL 9b–9d)
     DI = Σ max(0, 221 − Tb_min) · Δt   selama W jam terakhir (citra tiap 30 menit)      [K·jam]
@@ -118,6 +121,25 @@ elif DI >= WASPADA:            status, pemicu = 'WASPADA', f'DI {DI:.0f} ≥ {WA
 elif now.Tb_min <= TB_CEPAT:   status, pemicu = 'WASPADA', f'awan sangat dingin: Tb {now.Tb_min:.0f} K ≤ {TB_CEPAT:.0f} K'
 else:                          status, pemicu = 'NORMAL', ''
 lengkap = len(T30) >= 0.8 * W * 2
+# v2.5: penahanan status (menghindari WASPADA ↔ NORMAL bolak-balik di sekitar ambang)
+TAHAN = float(AMB.get('tahan_status_jam', 3.0))
+_rank = {'NORMAL': 0, 'WASPADA': 1, 'SIAGA': 2}
+_lf = f'{OUT}/log_cek_himawari_batu.csv'
+if TAHAN > 0 and os.path.exists(_lf):
+    try:
+        _lg = pd.read_csv(_lf, usecols=lambda c: c in ('waktu_citra_WIB', 'status', 'pemicu'))
+        _lg['t'] = pd.to_datetime(_lg['waktu_citra_WIB'], errors='coerce')
+        # hanya baris yang benar-benar terpicu (bukan baris yang sendirinya hasil penahanan)
+        _pic = _lg[(_lg['t'] >= DATA_WIB - pd.Timedelta(hours=TAHAN)) & (_lg['t'] < DATA_WIB) & _lg['status'].isin(['WASPADA', 'SIAGA'])
+                   & ~_lg['pemicu'].fillna('').astype(str).str.startswith('ditahan')]
+        if len(_pic):
+            _top = _pic.loc[_pic['status'].map(_rank).idxmax()]; _akhir = _pic['t'].max()
+            if _rank[_top['status']] > _rank[status]:
+                _lepas = _akhir + pd.Timedelta(hours=TAHAN)
+                status, pemicu = _top['status'], (f"ditahan: terakhir terpicu {_akhir:%H:%M} WIB ({_top['pemicu']}); "
+                                                   f"turun bila tanpa pemicu sampai {_lepas:%H:%M} WIB")
+    except Exception as e:
+        print('penahanan status dilewati:', str(e)[:120])
 
 # ---------------- 3. GSMaP (opsional) ----------------
 ante = None
