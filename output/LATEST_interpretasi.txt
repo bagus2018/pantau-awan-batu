@@ -1,8 +1,9 @@
 Waktu citra : 02 Jan 2027 21:30 WIB
-Waktu run   : 02 Jan 2027 21:45:06 WIB
+Waktu run   : 02 Jan 2027 21:46:30 WIB
 
-STATUS: NORMAL  —  dingin terintegrasi 6 jam terakhir = 49 K·jam  (Waspada ≥ 55 | Siaga ≥ 78)
+STATUS: WASPADA  —  dingin terintegrasi 6 jam terakhir = 49 K·jam  (Waspada ≥ 55 | Siaga ≥ 78)
   aturan WASPADA tambahan: Tb min ≤ 200 K (awan sangat dingin)
+  pemicu: ditahan: terakhir terpicu 21:10 WIB (awan sangat dingin: Tb 199 K ≤ 200 K); turun bila tanpa pemicu sampai 00:10 WIB
   satu jam lalu 28 K·jam → naik
   ambang: SEL 9d (2026-11-14 08:00 WIB); kinerja pada data validasi POD 0.688, FAR 0.312, TSS 0.521
 
